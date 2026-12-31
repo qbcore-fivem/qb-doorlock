@@ -1,4 +1,5 @@
 local QBCore = exports['qb-core']:GetCoreObject({ 'Functions', 'Commands' })
+local MaxUnlockDistance = 20.0
 
 -- Functions
 
@@ -58,6 +59,15 @@ local function checkItems(Player, items, needsAll, shouldRemove)
 	return false
 end
 
+local function hasLockpick(Player)
+	return Player.GetItemByName('lockpick') ~= nil or Player.GetItemByName('advancedlockpick') ~= nil
+end
+
+local function isNearDoor(src, door)
+	local doorCoords = door.doors and door.doors[1].objCoords or door.objCoords
+	return #(GetEntityCoords(GetPlayerPed(src)) - doorCoords) <= MaxUnlockDistance
+end
+
 local function isAuthorized(Player, door, usedLockpick)
 	if door.allAuthorized then return true end
 
@@ -68,7 +78,7 @@ local function isAuthorized(Player, door, usedLockpick)
 		return true
 	end
 
-	if (door.pickable or door.lockpick) and usedLockpick then return true end
+	if (door.pickable or door.lockpick) and usedLockpick and hasLockpick(Player) then return true end
 
 	if door.authorizedJobs then
 		if door.authorizedJobs[Player.PlayerData.job.name] and Player.PlayerData.job.grade.level >= door.authorizedJobs[Player.PlayerData.job.name] then
@@ -138,7 +148,8 @@ end)
 -- Events
 
 RegisterNetEvent('qb-doorlock:server:updateState', function(doorID, locked, src, usedLockpick, unlockAnyway, enableSounds, enableAnimation, sentSource)
-	local playerId = sentSource or source
+	local clientId = tonumber(source)
+	local playerId = clientId or sentSource
 	local Player = exports['qb-core']:GetPlayer(playerId)
 	if not Player then return end
 	if type(doorID) ~= 'number' and type(doorID) ~= 'string' then
@@ -161,6 +172,8 @@ RegisterNetEvent('qb-doorlock:server:updateState', function(doorID, locked, src,
 		end
 		return
 	end
+
+	if clientId and not locked and (usedLockpick or unlockAnyway) and not isNearDoor(clientId, Config.DoorList[doorID]) then return end
 
 	if not unlockAnyway and not isAuthorized(Player, Config.DoorList[doorID], usedLockpick) then
 		if Config.Warnings then
